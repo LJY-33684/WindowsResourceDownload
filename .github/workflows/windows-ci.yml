@@ -83,6 +83,20 @@ jobs:
           -PdemoMode=false
           createDistributable
 
+      - name: Dump jlink logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $logDir = "build/compose/logs/createRuntimeImage"
+          if (Test-Path -LiteralPath $logDir) {
+            Get-ChildItem -LiteralPath $logDir -File | ForEach-Object {
+              Write-Host ("--- " + $_.Name)
+              Get-Content -LiteralPath $_.FullName
+            }
+          } else {
+            Write-Host "No createRuntimeImage logs found."
+          }
+
       - name: Package zip
         shell: pwsh
         run: |
