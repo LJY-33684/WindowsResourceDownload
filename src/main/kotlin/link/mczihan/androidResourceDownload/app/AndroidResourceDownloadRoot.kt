@@ -37,7 +37,9 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.net.URI
+import link.mczihan.androidResourceDownload.BuildConfig
 import link.mczihan.androidResourceDownload.core.theme.AndroidResourceDownloadTheme
+import link.mczihan.androidResourceDownload.data.demo.DemoContent
 import link.mczihan.androidResourceDownload.domain.model.DownloadStatus
 import link.mczihan.androidResourceDownload.domain.model.Role
 import link.mczihan.androidResourceDownload.core.common.RolePreview
@@ -48,6 +50,7 @@ import link.mczihan.androidResourceDownload.feature.auth.AuthUiState
 import link.mczihan.androidResourceDownload.feature.auth.AuthViewModel
 import link.mczihan.androidResourceDownload.feature.auth.EmailVerificationScreen
 import link.mczihan.androidResourceDownload.feature.auth.LoginScreen
+import link.mczihan.androidResourceDownload.feature.downloads.DownloadTaskUi
 import link.mczihan.androidResourceDownload.feature.downloads.DownloadsScreen
 import link.mczihan.androidResourceDownload.feature.downloads.DownloadsViewModel
 import link.mczihan.androidResourceDownload.feature.files.FilesScreen
@@ -221,7 +224,15 @@ private fun MainShell(
     var currentTab by remember { mutableStateOf(ShellRoute.Files) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val tasks by downloadsViewModel.tasks.collectAsState()
+    val persistedTasks by downloadsViewModel.tasks.collectAsState()
+    var demoTasks by remember(user.id) {
+        mutableStateOf(if (BuildConfig.DEMO_MODE) DemoContent.initialDownloads(user.id) else emptyList())
+    }
+    val tasks: List<DownloadTaskUi> = if (BuildConfig.DEMO_MODE) {
+        demoTasks.map { DownloadTaskUi(task = it, fileMissing = false) }
+    } else {
+        persistedTasks
+    }
     val currentSpeeds by downloadsViewModel.currentSpeeds.collectAsState()
     val uploadTasks by uploadsViewModel.tasks.collectAsState()
     val uploadSpeeds by uploadsViewModel.currentSpeeds.collectAsState()
@@ -309,14 +320,29 @@ private fun MainShell(
             ShellRoute.Files -> FilesScreen(
                 viewModel = filesViewModel,
                 role = user.role,
-                onDownload = { file, relativePath -> downloadsViewModel.enqueue(file, relativePath) },
+                onDownload = { file, relativePath ->
+                    if (BuildConfig.DEMO_MODE) {
+                        demoTasks = listOf(DemoContent.downloadTaskFor(file, user.id)) + demoTasks
+                        showMessage("已加入下载任务")
+                    } else {
+                        downloadsViewModel.enqueue(file, relativePath)
+                    }
+                },
                 onUploadFiles = { files, destination ->
-                    uploadsViewModel.enqueueFiles(files, destination)
-                    currentTab = ShellRoute.Uploads
+                    if (BuildConfig.DEMO_MODE) {
+                        showMessage("演示模式不执行云端文件操作")
+                    } else {
+                        uploadsViewModel.enqueueFiles(files, destination)
+                        currentTab = ShellRoute.Uploads
+                    }
                 },
                 onUploadDirectory = { dir, destination ->
-                    uploadsViewModel.enqueueDirectory(dir, destination)
-                    currentTab = ShellRoute.Uploads
+                    if (BuildConfig.DEMO_MODE) {
+                        showMessage("演示模式不执行云端文件操作")
+                    } else {
+                        uploadsViewModel.enqueueDirectory(dir, destination)
+                        currentTab = ShellRoute.Uploads
+                    }
                 },
                 onMessage = ::showMessage,
                 modifier = Modifier.fillMaxSize(),
@@ -336,21 +362,79 @@ private fun MainShell(
                 tasks = tasks,
                 currentSpeeds = currentSpeeds,
                 onStatusChange = { taskId, status ->
-                    when (status) {
-                        DownloadStatus.RUNNING -> downloadsViewModel.retry(taskId)
-                        DownloadStatus.PAUSED -> downloadsViewModel.pause(taskId)
-                        DownloadStatus.CANCELLED -> downloadsViewModel.cancel(taskId)
-                        else -> Unit
+                    if (BuildConfig.DEMO_MODE) {
+                        demoTasks = demoTasks.map { task ->
+                            if (task.id != taskId) {
+                                task
+                            } else {
+                                when (status) {
+                                    DownloadStatus.RUNNING -> task.copy(
+                                        status = DownloadStatus.RUNNING,
+                                        errorMessage = null,
+                                    )
+                                    DownloadStatus.PAUSED -> task.copy(status = DownloadStatus.PAUSED)
+                                    DownloadStatus.CANCELLED -> task.copy(status = DownloadStatus.CANCELLED)
+                                    else -> task
+                                }
+                            }
+                        }
+                    } else {
+                        when (status) {
+                            DownloadStatus.RUNNING -> downloadsViewModel.retry(taskId)
+                            DownloadStatus.PAUSED -> downloadsViewModel.pause(taskId)
+                            DownloadStatus.CANCELLED -> downloadsViewModel.cancel(taskId)
+                            else -> Unit
+                        }
                     }
                 },
-                onOpen = { task -> downloadsViewModel.open(task) },
-                onDelete = { taskId -> downloadsViewModel.delete(taskId) },
-                onDeleteWithOption = { taskId, deleteLocalFile ->
-                    downloadsViewModel.delete(taskId, deleteLocalFile)
+                onOpen = { task ->
+                    if (BuildConfig.DEMO_MODE) {
+                        showMessage("演示模式无法打开本地文件")
+                    } else {
+                        downloadsViewModel.open(task)
+                    }
                 },
-                onCancelAll = { downloadsViewModel.cancelAll() },
+                onDelete = { taskId ->
+                    if (BuildConfig.DEMO_MODE) {
+                        demoTasks = demoTasks.filterNot { it.id == taskId }
+                    } else {
+                        downloadsViewModel.delete(taskId)
+                    }
+                },
+                onDeleteWithOption = { taskId, deleteLocalFile ->
+                    if (BuildConfig.DEMO_MODE) {
+                        demoTasks = demoTasks.filterNot { it.id == taskId }
+                    } else {
+                        downloadsViewModel.delete(taskId, deleteLocalFile)
+                    }
+                },
+                onCancelAll = {
+                    if (BuildConfig.DEMO_MODE) {
+                        demoTasks = demoTasks.map { task ->
+                            if (task.status == DownloadStatus.PENDING || task.status == DownloadStatus.RUNNING) {
+                                task.copy(status = DownloadStatus.CANCELLED)
+                            } else {
+                                task
+                            }
+                        }
+                        showMessage("已取消全部进行中的任务")
+                    } else {
+                        downloadsViewModel.cancelAll()
+                    }
+                },
                 onClearTerminal = { deleteLocalFiles ->
-                    downloadsViewModel.clearTerminal(deleteLocalFiles)
+                    if (BuildConfig.DEMO_MODE) {
+                        val terminal = setOf(
+                            DownloadStatus.SUCCESS,
+                            DownloadStatus.FAILED,
+                            DownloadStatus.CANCELLED,
+                        )
+                        val before = demoTasks.size
+                        demoTasks = demoTasks.filterNot { it.status in terminal }
+                        showMessage("已清除 ${before - demoTasks.size} 个已结束任务")
+                    } else {
+                        downloadsViewModel.clearTerminal(deleteLocalFiles)
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )

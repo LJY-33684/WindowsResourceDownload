@@ -16,11 +16,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import link.mczihan.androidResourceDownload.BuildConfig
 import link.mczihan.androidResourceDownload.app.AndroidResourceDownloadRoot
 import link.mczihan.androidResourceDownload.core.platform.AppLogger
 import link.mczihan.androidResourceDownload.core.platform.DesktopDragDrop
 import link.mczihan.androidResourceDownload.core.theme.ThemeMode
 import link.mczihan.androidResourceDownload.di.AppContainer
+import link.mczihan.androidResourceDownload.domain.model.LoginType
 import link.mczihan.androidResourceDownload.feature.auth.SingleInstanceChannel
 import link.mczihan.androidResourceDownload.feature.auth.WindowsSchemeRegistrar
 import link.mczihan.androidResourceDownload.feature.auth.GithubLoginWebViewDialog
@@ -317,6 +319,10 @@ private fun AppContent(initialCallback: String? = null) {
         profileViewModel = container.profileViewModel,
         settingsViewModel = container.settingsViewModel,
         onOpenGithubLogin = {
+            if (BuildConfig.DEMO_MODE) {
+                container.authViewModel.beginDemoLogin(LoginType.GITHUB)
+                return@AndroidResourceDownloadRoot
+            }
             val startUrl = container.authViewModel.beginGithub()
             if (startUrl == null) {
                 container.authViewModel.reportError("未配置有效的后端 API 地址")
@@ -338,6 +344,10 @@ private fun AppContent(initialCallback: String? = null) {
             githubLoginUrl = githubUrl
         },
         onOpenQqLogin = {
+            if (BuildConfig.DEMO_MODE) {
+                container.authViewModel.beginDemoLogin(LoginType.QQ)
+                return@AndroidResourceDownloadRoot
+            }
             val qqUrl = container.authViewModel.beginQq()
             if (qqUrl == null) {
                 container.authViewModel.reportError("无法开始 QQ 登录，请稍后重试")

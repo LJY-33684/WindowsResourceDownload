@@ -1,4 +1,6 @@
-﻿plugins {
+﻿import java.util.Properties
+
+plugins {
     kotlin("jvm") version "2.1.20"
     kotlin("plugin.serialization") version "2.1.20"
     kotlin("plugin.compose") version "2.1.20"
@@ -7,6 +9,29 @@
 
 group = "link.mczihan.androidResourceDownload"
 version = "2.3.9"
+
+// ─── 构建期注入的配置（对齐安卓端 app/build.gradle.kts 的做法）──────────────
+// 取值优先级：-P 参数 > local.properties > 默认占位符。
+// local.properties 已被 .gitignore 忽略，真实服务器地址不会进入仓库。
+val localProperties = Properties().apply {
+    val localFile = file("local.properties")
+    if (localFile.exists()) localFile.inputStream().use { load(it) }
+}
+val buildConf = { key: String, fallback: String ->
+    listOfNotNull(providers.gradleProperty(key).orNull, localProperties.getProperty(key))
+        .firstOrNull { it.isNotBlank() }
+        ?.trim()
+        ?: fallback
+}
+
+val apiBaseUrl = buildConf("apiBaseUrl", "https://api.example.invalid/")
+    .let { if (it.endsWith("/")) it else "$it/" }
+val demoMode = buildConf("demoMode", "false").toBoolean()
+val debugBuild = buildConf("debug", "true").toBoolean()
+val qqAppId = buildConf("qqAppId", "1905483457")
+require(qqAppId.isNotEmpty() && qqAppId.all { it in '0'..'9' }) {
+    "qqAppId must contain only ASCII digits"
+}
 
 repositories {
     mavenCentral()
@@ -76,6 +101,49 @@ compose.desktop {
     }
 }
 
+// ─── 生成 BuildConfig.kt（替代原先硬编码在源码里的服务器地址）───────────────
+val generatedBuildConfigDir = layout.buildDirectory.dir("generated/buildconfig")
+
+val generateBuildConfig = tasks.register("generateBuildConfig") {
+    val outputDir = generatedBuildConfigDir
+    val api = apiBaseUrl
+    val demo = demoMode
+    val debug = debugBuild
+    val qq = qqAppId
+    val versionName = project.version.toString()
+    inputs.property("apiBaseUrl", api)
+    inputs.property("demoMode", demo)
+    inputs.property("debug", debug)
+    inputs.property("qqAppId", qq)
+    inputs.property("versionName", versionName)
+    outputs.dir(outputDir)
+    doLast {
+        val quote = { value: String ->
+            "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        }
+        val packageDir = outputDir.get().asFile.resolve("link/mczihan/androidResourceDownload")
+        packageDir.mkdirs()
+        packageDir.resolve("BuildConfig.kt").writeText(
+            buildString {
+                appendLine("package link.mczihan.androidResourceDownload")
+                appendLine()
+                appendLine("/**")
+                appendLine(" * 由 Gradle 在构建时生成，请勿手动编辑。")
+                appendLine(" * 取值来自 -P 参数、local.properties 或默认占位符，真实地址不进入仓库。")
+                appendLine(" */")
+                appendLine("object BuildConfig {")
+                appendLine("    const val API_BASE_URL: String = " + quote(api))
+                appendLine("    const val DEMO_MODE: Boolean = " + demo)
+                appendLine("    const val VERSION_NAME: String = " + quote(versionName))
+                appendLine("    const val DEBUG: Boolean = " + debug)
+                appendLine("    const val QQ_APP_ID: String = " + quote(qq))
+                appendLine("    const val QQ_REDIRECT_URI: String = " + quote(api + "api/v1/auth/qq/callback"))
+                appendLine("}")
+            }
+        )
+    }
+}
+
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
@@ -83,4 +151,5 @@ java {
 
 kotlin {
     jvmToolchain(17)
+    sourceSets["main"].kotlin.srcDir(generateBuildConfig)
 }

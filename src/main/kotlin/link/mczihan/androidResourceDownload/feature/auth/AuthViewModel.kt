@@ -100,6 +100,29 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * 演示模式专用：不打开授权页、不请求后端，直接用假账号进入主界面。
+     * 账号角色与安卓端一致（GitHub = 管理员，QQ / 邮箱 = 普通用户）。
+     */
+    fun beginDemoLogin(loginType: LoginType) {
+        if (!BuildConfig.DEMO_MODE) return
+        if (_state.value is AuthUiState.LoggingOut) return
+        if (_state.value is AuthUiState.Authenticating) return
+        viewModelScope.launch {
+            _state.value = AuthUiState.Authenticating
+            _state.value = try {
+                val session = when (loginType) {
+                    LoginType.GITHUB -> repository.completeGitHubLogin("demo-code", "demo-verifier")
+                    LoginType.QQ -> repository.loginWithQq("demo-access-token", "demo-open-id")
+                    LoginType.EMAIL -> repository.loginWithEmail("demo@qq.com", "000000")
+                }
+                session.asAuthenticatedState()
+            } catch (error: Exception) {
+                AuthUiState.Error(error.userMessage(), AuthUiState.Anonymous)
+            }
+        }
+    }
+
     fun requestCode(email: String) {
         if (_state.value is AuthUiState.LoggingOut) return
         val normalizedEmail = email.trim()

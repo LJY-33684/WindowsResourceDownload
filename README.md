@@ -50,6 +50,27 @@ $env:GRADLE_OPTS = "-Xmx2048m -XX:MaxMetaspaceSize=512m"
 
 > **注意**：构建路径请勿包含中文字符，否则 jpackage 可能因编码问题失败。建议在纯英文路径下构建。
 
+### 构建期配置
+
+后端地址与演示模式不再硬编码，构建时通过 Gradle 属性或 `local.properties` 注入：
+
+| 属性 | 默认值 | 说明 |
+| --- | --- | --- |
+| `apiBaseUrl` | `https://api.example.invalid/` | 后端 API 根地址，自动补尾斜杠；QQ 回调地址由它派生 |
+| `demoMode` | `false` | `true` 时使用内置假账号、假文件树与假下载任务，不访问后端 |
+| `debug` | `true` | 调试开关 |
+| `qqAppId` | `1905483457` | QQ 互联 AppID，仅允许数字 |
+
+```powershell
+# 连接真实后端
+.\gradlew.bat -PapiBaseUrl="https://your-backend.example/" -PdemoMode=false createDistributable
+
+# 演示模式（无需后端）
+.\gradlew.bat -PdemoMode=true run
+```
+
+也可以把这些键写进 `local.properties`（已被 `.gitignore` 忽略）。仓库默认值为占位地址，直接克隆源码构建不会包含真实后端；GitHub Actions 通过仓库变量 `API_BASE_URL` 注入真实地址，CI 产物才是连接正式后端的版本。
+
 构建完成后，需手动将 JDK 的 `java.exe` 和 `javaw.exe` 复制到 `runtime\bin\` 目录。
 
 ## 仓库结构

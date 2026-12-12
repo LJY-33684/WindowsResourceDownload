@@ -13,7 +13,11 @@ Thumbs.db
 
 # Logs
 *.log
+log.txt
 build_log*.txt
+
+# Runtime
+download_tasks.json
 
 # Local
 local.properties

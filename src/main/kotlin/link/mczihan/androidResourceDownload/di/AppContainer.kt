@@ -4,8 +4,12 @@ import link.mczihan.androidResourceDownload.BuildConfig
 import link.mczihan.androidResourceDownload.core.security.DesktopSessionStore
 import link.mczihan.androidResourceDownload.core.security.SessionStore
 import link.mczihan.androidResourceDownload.data.auth.AuthApi
+import link.mczihan.androidResourceDownload.data.auth.AuthRepository
 import link.mczihan.androidResourceDownload.data.auth.DefaultAuthRepository
 import link.mczihan.androidResourceDownload.data.auth.WebDavCredentialApi
+import link.mczihan.androidResourceDownload.data.demo.DemoAuthRepository
+import link.mczihan.androidResourceDownload.data.demo.DemoFileRepository
+import link.mczihan.androidResourceDownload.data.file.FileRepository
 import link.mczihan.androidResourceDownload.data.download.DesktopDownloadFileOpener
 import link.mczihan.androidResourceDownload.data.download.DesktopPublicDownloadStore
 import link.mczihan.androidResourceDownload.data.download.DownloadFileStore
@@ -88,14 +92,23 @@ class AppContainer {
 
     // ─── Session & Auth ────────────────────────────────────────
     val sessionStore: SessionStore = DesktopSessionStore()
-    val authRepository = DefaultAuthRepository(authApi, sessionStore)
+    val authRepository: AuthRepository = if (BuildConfig.DEMO_MODE) {
+        DemoAuthRepository()
+    } else {
+        DefaultAuthRepository(authApi, sessionStore)
+    }
 
     // ─── WebDAV ────────────────────────────────────────────────
     val webDavCredentialProvider: WebDavCredentialProvider = InMemoryWebDavCredentialProvider(
         BackendWebDavCredentialLoader(credentialApi, authRepository),
     )
     val webDavClient: WebDavClient = CredentialBackedWebDavClient(webDavCredentialProvider, webDavHttpClient)
-    val fileRepository = WebDavFileRepository(webDavClient)
+    private val webDavFileRepository = WebDavFileRepository(webDavClient)
+    val fileRepository: FileRepository = if (BuildConfig.DEMO_MODE) {
+        DemoFileRepository()
+    } else {
+        webDavFileRepository
+    }
     val uploadSource = WindowsFileUploadSource()
 
     // ─── Download ──────────────────────────────────────────────
@@ -149,7 +162,7 @@ class AppContainer {
         publicDownloadStore = publicDownloadStore,
     )
     val uploadsViewModel = UploadsViewModel(
-        repository = fileRepository,
+        repository = webDavFileRepository,
         uploadSource = uploadSource,
     )
     val themeViewModel = ThemeViewModel(themeRepository = themeRepository)
