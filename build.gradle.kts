@@ -39,6 +39,14 @@ repositories {
     maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
 }
 
+// JavaFX 只以普通依赖形式参与编译，jlink 需要的是 jmod。
+// 官方 Temurin 不自带 JavaFX jmod，这里在构建时按需生成到当前 JDK 的 jmods 目录。
+val javafxJmodSource: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.compose.material3:material3:1.9.0-alpha04")
@@ -81,7 +89,49 @@ dependencies {
     implementation("org.openjfx:javafx-graphics:21.0.11:win")
     implementation("org.openjfx:javafx-controls:21.0.11:win")
     implementation("org.openjfx:javafx-web:21.0.11:win")
+    implementation("org.openjfx:javafx-media:21.0.11:win")
     implementation("org.openjfx:javafx-swing:21.0.11:win")
+
+    javafxJmodSource("org.openjfx:javafx-base:21.0.11:win")
+    javafxJmodSource("org.openjfx:javafx-graphics:21.0.11:win")
+    javafxJmodSource("org.openjfx:javafx-controls:21.0.11:win")
+    javafxJmodSource("org.openjfx:javafx-web:21.0.11:win")
+    javafxJmodSource("org.openjfx:javafx-media:21.0.11:win")
+    javafxJmodSource("org.openjfx:javafx-swing:21.0.11:win")
+}
+
+// 为 jlink 准备 JavaFX jmod：本地 JDK 已带则跳过，CI 的 Temurin 会自动生成。
+val installJavaFxJmods = tasks.register("installJavaFxJmods") {
+    val source = javafxJmodSource
+    val javaHome = javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(17))
+    }.map { it.metadata.installationPath.asFile }
+    val isWindows = System.getProperty("os.name").lowercase().contains("win")
+    inputs.files(source).withPropertyName("javafxJars")
+    doLast {
+        val home = javaHome.get()
+        println("installJavaFxJmods: using JDK $home")
+        val jmodTool = home.resolve("bin").resolve(if (isWindows) "jmod.exe" else "jmod")
+        val jmodsDir = home.resolve("jmods")
+        jmodsDir.mkdirs()
+        source.files.sortedBy { it.name }.forEach { jar ->
+            val module = Regex("^(javafx-[a-z]+)-").find(jar.name)?.groupValues?.get(1)
+                ?: error("无法从文件名推断 JavaFX 模块名: ${jar.name}")
+            val target = jmodsDir.resolve("$module.jmod")
+            if (!target.exists()) {
+                val process = ProcessBuilder(
+                    jmodTool.absolutePath, "create", "--class-path", jar.absolutePath, target.absolutePath
+                ).redirectErrorStream(true).start()
+                val text = process.inputStream.bufferedReader().readText()
+                val code = process.waitFor()
+                if (code != 0) error("jmod create 失败（$module, exit $code）: $text")
+            }
+        }
+    }
+}
+
+tasks.matching { it.name == "createRuntimeImage" }.configureEach {
+    dependsOn(installJavaFxJmods)
 }
 
 compose.desktop {
