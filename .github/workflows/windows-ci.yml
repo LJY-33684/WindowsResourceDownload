@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   pull_request:
     branches:
       - main
@@ -98,6 +100,15 @@ jobs:
             Write-Host "No createRuntimeImage logs found."
           }
 
+      - name: Verify tag matches package version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path "build.gradle.kts" -Pattern 'packageVersion\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match packageVersion $version"
+          }
+
       - name: Package zip
         shell: pwsh
         run: |
@@ -127,3 +138,31 @@ jobs:
           name: windows-real-distributable
           path: ${{ env.ZIP_NAME }}
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download built zip
+        uses: actions/download-artifact@v7
+        with:
+          name: windows-real-distributable
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" WindowsResourceDownload-*-windows-x64.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "WindowsResourceDownload $TAG" \
+            --verify-tag \
+            --generate-notes \
+            --latest
