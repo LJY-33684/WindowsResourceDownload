@@ -33,7 +33,7 @@
 
 ### 环境要求
 
-- JDK 17
+- JDK 17（无需自带 JavaFX：构建时会自动生成 JavaFX jmod 供 jlink 使用）
 - 网络连接（首次构建需下载 Gradle 和依赖）
 
 应使用仓库提供的 Gradle Wrapper，避免依赖系统全局安装的 Gradle。

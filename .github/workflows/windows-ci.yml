@@ -81,6 +81,7 @@ jobs:
           .\gradlew.bat --no-daemon
           -PapiBaseUrl="$env:API_BASE_URL"
           -PdemoMode=false
+          -Pdebug=false
           createDistributable
 
       - name: Dump jlink logs on failure
