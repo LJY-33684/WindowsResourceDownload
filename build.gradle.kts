@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "link.mczihan.androidResourceDownload"
-version = "2.3.9"
+version = "2.3.10"
 
 // ─── 构建期注入的配置（对齐安卓端 app/build.gradle.kts 的做法）──────────────
 // 取值优先级：-P 参数 > local.properties > 默认占位符。
@@ -140,7 +140,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi, org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe)
             packageName = "WindowsResourceDownload"
-            packageVersion = "2.3.9"
+            packageVersion = "2.3.10"
             modules("jdk.httpserver", "javafx.base", "javafx.graphics", "javafx.controls", "javafx.web", "javafx.swing")
             windows {
                 menu = true
