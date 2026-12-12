@@ -145,7 +145,6 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: release
     permissions:
       contents: write
 
@@ -165,4 +164,4 @@ jobs:
             --title "WindowsResourceDownload $TAG" \
             --verify-tag \
             --generate-notes \
-            --latest
+            --draft
